@@ -14,7 +14,6 @@ CIFW::CIFW()
     m_nCurentFilterSlot = -1;
     m_nTargetFilterSlot = 0;
     m_nNbSlot = 0;
-    m_pSleeper = NULL;
     m_pSerx = NULL;
     m_bMoving = false;
     m_bFilterNameLoaded = false;
@@ -32,16 +31,14 @@ CIFW::CIFW()
     m_sLogfilePath = getenv("HOME");
     m_sLogfilePath += "/IFWLog.txt";
 #endif
-    Logfile = fopen(m_sLogfilePath.c_str(), "w");
+    m_sLogFile.open(m_sLogfilePath, std::ios::out |std::ios::trunc);
 #endif
     
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::CIFW] New Constructor Called\n", timestamp);
-    fprintf(Logfile, "[%s] [CIFW::CIFW] Version %3.2f build 2020_09_16_1755.\n", timestamp, DRIVER_VERSION);
-    fflush(Logfile);
+
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [CIFW] Version " << std::fixed << std::setprecision(2) << PLUGIN_VERSION << " build " << __DATE__ << " " << __TIME__ << std::endl;
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [CIFW] Constructor Called." << std::endl;
+    m_sLogFile.flush();
 #endif
     memset(&m_filterNames, ' ', 8*9);
 }
@@ -57,11 +54,8 @@ int CIFW::Connect(const char *szPort)
     bool bHomingComplete = false;
     int timeout = 0;
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::Connect] Called, connecting to %s\n", timestamp, szPort);
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [Connect] Trying to connect to port " << szPort<< std::endl;
+    m_sLogFile.flush();
 #endif
 
     if(!m_pSerx)
@@ -77,21 +71,15 @@ int CIFW::Connect(const char *szPort)
         return ERR_COMMNOLINK;
     
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [Connect::Connect] Connected.\n", timestamp);
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [Connect] Connected." << std::endl;
+    m_sLogFile.flush();
 #endif
 
     nErr = initComs();
     if(nErr) {
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [Connect::Connect] Error initiating comunication : %d\n", timestamp, nErr);
-        fflush(Logfile);
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [Connect] Error initializing communications : " << nErr << std::endl;
+        m_sLogFile.flush();
 #endif
         m_pSerx->purgeTxRx();
         m_pSerx->close();
@@ -104,11 +92,8 @@ int CIFW::Connect(const char *szPort)
     nErr = getFirmwareVersion(m_szFirmwareVersion, SERIAL_BUFFER_SIZE);
     if(nErr) {
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [Connect::Connect] Error Getting Firmware : %d\n", timestamp, nErr);
-        fflush(Logfile);
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [Connect] Error Getting Firmware : " << nErr << std::endl;
+        m_sLogFile.flush();
 #endif
         m_bIsConnected = false;
         m_bMoving = false;
@@ -118,11 +103,8 @@ int CIFW::Connect(const char *szPort)
 
     
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [Connect::Connect] Connected.\n", timestamp);
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [Connect] Connected." << std::endl;
+    m_sLogFile.flush();
 #endif
 
     nErr |= loadFilterNameFromWheel();
@@ -131,11 +113,8 @@ int CIFW::Connect(const char *szPort)
         nErr = homeWheel();
         if(nErr) {
     #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-            ltime = time(NULL);
-            timestamp = asctime(localtime(&ltime));
-            timestamp[strlen(timestamp) - 1] = 0;
-            fprintf(Logfile, "[%s] [Connect::Connect] Error homing filter wheel : %d\n", timestamp, nErr);
-            fflush(Logfile);
+            m_sLogFile << "["<<getTimeStamp()<<"]"<< " [Connect] Error  homing filter wheel : " << nErr << std::endl;
+            m_sLogFile.flush();
     #endif
             m_bIsConnected = false;
             m_bMoving = false;
@@ -144,14 +123,10 @@ int CIFW::Connect(const char *szPort)
         }
         do {
             #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-                ltime = time(NULL);
-                timestamp = asctime(localtime(&ltime));
-                timestamp[strlen(timestamp) - 1] = 0;
-                fprintf(Logfile, "[%s] [Connect::Connect] waiting for wheel to home.\n", timestamp);
-                fflush(Logfile);
+            m_sLogFile << "["<<getTimeStamp()<<"]"<< " [Connect] waiting for wheel to home." << std::endl;
+            m_sLogFile.flush();
             #endif
-            if(m_pSleeper)
-                m_pSleeper->sleep(1000);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1000)); // need to give time to the mount to process the command
             isHomingComplete(bHomingComplete);
             timeout++;
             if(timeout>30) // 30 seconds is max , should never take that long.
@@ -159,11 +134,8 @@ int CIFW::Connect(const char *szPort)
         } while(!bHomingComplete);
 
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [Connect::Connect] Wheel is at home.\n", timestamp);
-        fflush(Logfile);
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [Connect] Wheel is at home." << std::endl;
+        m_sLogFile.flush();
     #endif
     }
     
@@ -179,11 +151,8 @@ void CIFW::Disconnect()
      char szResp[SERIAL_BUFFER_SIZE];
     
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::Disconnect] Called\n", timestamp);
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [Disconnect] Called." << std::endl;
+    m_sLogFile.flush();
 #endif
 
     if(m_bIsConnected) {
@@ -212,42 +181,30 @@ int CIFW::readResponse(char *szRespBuffer, int nBufferLen, int nTimeout)
         nErr = m_pSerx->readFile(szBufPtr, 1, ulBytesRead, nTimeout);
         if(nErr) {
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-            ltime = time(NULL);
-            timestamp = asctime(localtime(&ltime));
-            timestamp[strlen(timestamp) - 1] = 0;
-            fprintf(Logfile, "[%s] [CIFW::readResponse] readFile error.\n", timestamp);
-            fflush(Logfile);
+            m_sLogFile << "["<<getTimeStamp()<<"]"<< " [readResponse] readFile error : " << nErr << std::endl;
+            m_sLogFile.flush();
 #endif
             return nErr;
         }
 
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 3
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [CIFW::readResponse] respBuffer = %s\n", timestamp, szRespBuffer);
-        fflush(Logfile);
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [readResponse] respBuffer : " << szRespBuffer << std::endl;
+        m_sLogFile.flush();
 #endif
 
         if (ulBytesRead !=1) {// timeout
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-            ltime = time(NULL);
-            timestamp = asctime(localtime(&ltime));
-            timestamp[strlen(timestamp) - 1] = 0;
-            fprintf(Logfile, "[%s] [CIFW::readResponse] readFile Timeout\n", timestamp);
-            fflush(Logfile);
+            m_sLogFile << "["<<getTimeStamp()<<"]"<< " [readResponse] readFile Timeout"  << std::endl;
+            m_sLogFile.flush();
 #endif
             nErr = PLUGIN_RESP_TIMEOUT;
             break;
         }
         ulTotalBytesRead += ulBytesRead;
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 3
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [CIFW::readResponse] ulBytesRead = %lu\n", timestamp, ulBytesRead);
-        fprintf(Logfile, "[%s] [CIFW::readResponse] ulTotalBytesRead = %lu\n", timestamp, ulTotalBytesRead);
-        fflush(Logfile);
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [readResponse] ulBytesRead      : " << ulBytesRead << std::endl;
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [readResponse] ulTotalBytesRead : " << ulTotalBytesRead << std::endl;
+        m_sLogFile.flush();
 #endif
 
     } while (*szBufPtr++ != '\r' && ulTotalBytesRead < (unsigned long)nBufferLen );
@@ -268,11 +225,8 @@ int CIFW::filterWheelCommand(const char *szCmd, int nbByteToWrite, char *szResul
     m_pSerx->purgeTxRx();
     
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::filterWheelCommand] Sending %s\n", timestamp, szCmd);
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [filterWheelCommand] szCmd :  " << szCmd << std::endl;
+    m_sLogFile.flush();
 #endif
 
     nErr = m_pSerx->writeFile((void *)szCmd, nbByteToWrite, ulBytesWrite);
@@ -280,11 +234,8 @@ int CIFW::filterWheelCommand(const char *szCmd, int nbByteToWrite, char *szResul
 
     if(nErr){
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [CIFW::filterWheelCommand] writeFile error.\n", timestamp);
-        fflush(Logfile);
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [filterWheelCommand] writeFile error : " << nErr << std::endl;
+        m_sLogFile.flush();
 #endif
         return nErr;
     }
@@ -292,30 +243,20 @@ int CIFW::filterWheelCommand(const char *szCmd, int nbByteToWrite, char *szResul
     if(szResult) {
         // read response
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [CIFW::filterWheelCommand] Getting response.\n", timestamp);
-        fflush(Logfile);
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [filterWheelCommand] Getting response." << std::endl;
+        m_sLogFile.flush();
 #endif
         nErr = readResponse(szResp, nResultMaxLen, nTimeout);
         if(nErr){
             m_bMoving = false;
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-            ltime = time(NULL);
-            timestamp = asctime(localtime(&ltime));
-            timestamp[strlen(timestamp) - 1] = 0;
-            fprintf(Logfile, "[%s] [CIFW::filterWheelCommand] readResponse error : %d\n", timestamp, nErr);
-            fflush(Logfile);
-            return nErr;
+            m_sLogFile << "["<<getTimeStamp()<<"]"<< " [filterWheelCommand] readResponse error : " << nErr << std::endl;
+            m_sLogFile.flush();
 #endif
         }
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [CIFW::filterWheelCommand] response = %s\n", timestamp, szResp);
-        fflush(Logfile);
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [filterWheelCommand] response  : " << szResp << std::endl;
+        m_sLogFile.flush();
 #endif
         strncpy(szResult, szResp, nResultMaxLen);
     }
@@ -329,11 +270,8 @@ int CIFW::initComs()
     char szResp[SERIAL_BUFFER_SIZE];
 
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::initComs] Called\n", timestamp);
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [initComs] Called." << std::endl;
+    m_sLogFile.flush();
 #endif
 
     if(!m_bIsConnected) {
@@ -344,11 +282,8 @@ int CIFW::initComs()
     nErr = filterWheelCommand("WSMODE\r\n", strlen("WSMODE\r\n"), szResp, SERIAL_BUFFER_SIZE);
     if(nErr) {
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [CIFW::initComs] Error Getting response from filterWheelCommand : %d\n", timestamp, nErr);
-        fflush(Logfile);
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [initComs] Error Getting response from filterWheelCommand :  : " << nErr << std::endl;
+        m_sLogFile.flush();
 #endif
         return nErr;
     }
@@ -369,11 +304,8 @@ int CIFW::loadFilterNameFromWheel()
     char szResp[SERIAL_BUFFER_SIZE];
     int i = 0;
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::loadFilterNameFromWheel] Called\n", timestamp);
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [loadFilterNameFromWheel] Called." << std::endl;
+    m_sLogFile.flush();
 #endif
 
     if(!m_bIsConnected) {
@@ -390,11 +322,8 @@ int CIFW::loadFilterNameFromWheel()
     nErr = filterWheelCommand("WREAD\r\n", strlen("WREAD\r\n"), szResp, SERIAL_BUFFER_SIZE);
     if(nErr) {
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [CIFW::loadFilterNameFromWheel] Error Getting response from filterWheelCommand : %d\n", timestamp, nErr);
-        fflush(Logfile);
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [loadFilterNameFromWheel] Error Getting response from filterWheelCommand : " << nErr << std::endl;
+        m_sLogFile.flush();
 #endif
         return nErr;
     }
@@ -419,7 +348,12 @@ int CIFW::saveFilterNameToWheel()
     int nbBytes = 0;
     unsigned long ulBytesWrite;
     int i;
-    
+
+#if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [saveFilterNameToWheel] Called." << std::endl;
+    m_sLogFile.flush();
+#endif
+
     if(m_bMoving)
         return ERR_COMMANDINPROGRESS;
     
@@ -433,13 +367,10 @@ int CIFW::saveFilterNameToWheel()
     nbBytes = (m_nNbSlot*8);
 
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::saveFilterNameToWheel] Saving filter name to filter wheel : nbBytes = %d\n", timestamp, nbBytes);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [saveFilterNameToWheel] Saving filter name to filter wheel : nbBytes = " << nbBytes << std::endl;
     hexdump((unsigned char*)szCmd, cHexMessage, nbBytes, 256);
-    fprintf(Logfile, "[%s] [CIFW::saveFilterNameToWheel] Saving filter name data :\n=============\n%s\n=============\n", timestamp, cHexMessage);
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [saveFilterNameToWheel] Saving filter name data :" << std::endl << "=============" <<  std::endl << cHexMessage << std::endl << "=============" << std::endl;
+    m_sLogFile.flush();
 #endif
     // sends bytes one by one with 25ms inter char minimum as this writes to EEPROM
     for(i=0; i<nbBytes; i++ ) {
@@ -448,17 +379,14 @@ int CIFW::saveFilterNameToWheel()
             return nErr;
         }
         m_pSerx->flushTx();
-        m_pSleeper->sleep(25);
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
     }
 
     nErr = filterWheelCommand("\r\n", 2, szResp, SERIAL_BUFFER_SIZE);
     if(nErr) {
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [CIFW::saveFilterNameToWheel] Error saving filter name to filter wheel : %d\n", timestamp, nErr);
-        fflush(Logfile);
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [saveFilterNameToWheel] Error saving filter name to filter wheel : " << nErr << std::endl;
+        m_sLogFile.flush();
 #endif
     }
 
@@ -471,11 +399,8 @@ int CIFW::getFirmwareVersion(char *szVersion, int nStrMaxLen)
     int nErr = 0;
     std::string sDummy;
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::getFirmwareVersion] Called\n", timestamp);
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [getFirmwareVersion] Called." << std::endl;
+    m_sLogFile.flush();
 #endif
 
     if(!m_bIsConnected) {
@@ -490,11 +415,8 @@ int CIFW::getFirmwareVersion(char *szVersion, int nStrMaxLen)
     strncpy(szVersion, m_sModel.c_str(), nStrMaxLen);
 
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::getFirmwareVersion] Firmware '%s'\n", timestamp, szVersion);
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [getFirmwareVersion] Firmware '" << szVersion << "'" << std::endl;
+    m_sLogFile.flush();
 #endif
 
     
@@ -505,15 +427,11 @@ int CIFW::getModel(std::string &sModel)
 {
     int nErr = 0;
     char szResp[SERIAL_BUFFER_SIZE];
-    int nNbFilters;
     std::string sSize;
 
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::getModel] Called\n", timestamp);
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [getModel] Called." << std::endl;
+    m_sLogFile.flush();
 #endif
 
     if(!m_bIsConnected) {
@@ -528,11 +446,8 @@ int CIFW::getModel(std::string &sModel)
     nErr = filterWheelCommand("WIDENT\r\n", strlen("WIDENT\r\n"), szResp, SERIAL_BUFFER_SIZE);
     if(nErr) {
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [CIFW::getModel] Error Getting response from filterWheelCommand : %d\n", timestamp, nErr);
-        fflush(Logfile);
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [getModel] Error Getting response from filterWheelCommand : " << nErr << std::endl;
+        m_sLogFile.flush();
 #endif
         return nErr;
     }
@@ -543,11 +458,8 @@ int CIFW::getModel(std::string &sModel)
     nErr = filterWheelCommand("WREAD\r\n", strlen("WREAD\r\n"), szResp, SERIAL_BUFFER_SIZE);
     if(nErr) {
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [CIFW::getModel] Error Getting response from filterWheelCommand : %d\n", timestamp, nErr);
-        fflush(Logfile);
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [getModel] Error Getting response from filterWheelCommand : " << nErr << std::endl;
+        m_sLogFile.flush();
 #endif
         return nErr;
     }
@@ -592,12 +504,9 @@ int CIFW::getModel(std::string &sModel)
     m_sModel.assign(sModel);
     
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::getModel] Model '%s'\n", timestamp, m_sModel.c_str());
-    fprintf(Logfile, "[%s] [CIFW::getModel] Wheel ID '%c'\n", timestamp, m_cWheelID);
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [getModel] Model '" << m_sModel << "'"<< nErr << std::endl;
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [getModel] Wheel ID  '" << m_cWheelID << "'"<< nErr << std::endl;
+    m_sLogFile.flush();
 #endif
 
     
@@ -612,12 +521,9 @@ int CIFW::moveToFilterIndex(int nTargetPosition)
     char szCmd[SERIAL_BUFFER_SIZE];
     
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::moveToFilterIndex] Called, movig to filter %d\n", timestamp, nTargetPosition);
-    fprintf(Logfile, "[%s] [CIFW::moveToFilterIndex] m_nCurentFilterSlot = %d\n", timestamp, m_nCurentFilterSlot);
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [moveToFilterIndex] Called." << std::endl;
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [moveToFilterIndex] m_nCurentFilterSlot = " << m_nCurentFilterSlot << std::endl;
+    m_sLogFile.flush();
 #endif
 
     if(m_bMoving) {
@@ -628,11 +534,8 @@ int CIFW::moveToFilterIndex(int nTargetPosition)
     nErr = filterWheelCommand(szCmd, int(strlen(szCmd)), NULL, SERIAL_BUFFER_SIZE);
     if(nErr) {
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [CIFW::moveToFilterIndex] Error Getting response from filterWheelCommand : %d\n", timestamp, nErr);
-        fflush(Logfile);
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [moveToFilterIndex] Error Getting response from filterWheelCommand : " << nErr << std::endl;
+        m_sLogFile.flush();
 #endif
         return nErr;
     }
@@ -640,12 +543,9 @@ int CIFW::moveToFilterIndex(int nTargetPosition)
     m_bMoving = true;
     
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::moveToFilterIndex] m_nCurentFilterSlot = %d\n", timestamp, m_nCurentFilterSlot);
-    fprintf(Logfile, "[%s] [CIFW::moveToFilterIndex] m_nTargetFilterSlot = %d\n", timestamp, m_nTargetFilterSlot);
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [moveToFilterIndex] m_nCurentFilterSlot = " << m_nCurentFilterSlot << std::endl;
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [moveToFilterIndex] m_nTargetFilterSlot = " << m_nTargetFilterSlot << std::endl;
+    m_sLogFile.flush();
 #endif
 
     return nErr;
@@ -655,6 +555,11 @@ int CIFW::isMoveToComplete(bool &bComplete)
 {
     int nErr = PLUGIN_OK;
     char szResp[SERIAL_BUFFER_SIZE];
+
+#if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [isMoveToComplete] Called." << std::endl;
+    m_sLogFile.flush();
+#endif
 
     bComplete = false;
 
@@ -674,11 +579,8 @@ int CIFW::isMoveToComplete(bool &bComplete)
         return PLUGIN_OK;   // still moving to selected slot
     else if(nErr) {
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [CIFW::isMoveToComplete] Error Getting response from readResponse : %d\n", timestamp, nErr);
-        fflush(Logfile);
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [isMoveToComplete] Error Getting response from readResponse : " << nErr << std::endl;
+        m_sLogFile.flush();
 #endif
         return nErr;
     }
@@ -690,13 +592,10 @@ int CIFW::isMoveToComplete(bool &bComplete)
     }
 
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::isMoveToComplete] Done, nErr =  %d\n", timestamp, nErr);
-    fprintf(Logfile, "[%s] [CIFW::isMoveToComplete] m_bMoving = %s\n", timestamp, m_bMoving?"Yes":"No");
-    fprintf(Logfile, "[%s] [CIFW::isMoveToComplete] bComplete = %s\n", timestamp, bComplete?"Yes":"No");
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [isMoveToComplete] Done, nErr  = " << nErr << std::endl;
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [isMoveToComplete] m_bMoving   = " << (m_bMoving?"Yes":"No") << std::endl;
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [isMoveToComplete] bComplete   = " << (bComplete?"Yes":"No") << std::endl;
+    m_sLogFile.flush();
 #endif
 
     return nErr;
@@ -707,11 +606,8 @@ int CIFW::homeWheel(void)
     int nErr = 0;
     
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::homeWheel] Called\n", timestamp);
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [homeWheel] Called." << std::endl;
+    m_sLogFile.flush();
 #endif
 
     if(!m_bIsConnected)
@@ -720,11 +616,8 @@ int CIFW::homeWheel(void)
     nErr = filterWheelCommand("WHOME\r\n", strlen("WHOME\r\n"),  NULL, SERIAL_BUFFER_SIZE); // it can take up to 30 seconds to home
     if(nErr) {
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [CIFW::homeWheel] Error Getting response from filterWheelCommand : %d\n", timestamp, nErr);
-        fflush(Logfile);
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [homeWheel] Error Getting response from filterWheelCommand : " << nErr << std::endl;
+        m_sLogFile.flush();
 #endif
         return nErr;
     }
@@ -742,11 +635,9 @@ int CIFW::isHomingComplete(bool &bComplete)
     bComplete = false;
 
     #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [CIFW::isHomingComplete] m_bMoving = %s\n", timestamp, m_bMoving?"Yes":"No");
-        fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [isHomingComplete] Called." << std::endl;
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [isHomingComplete] bComplete   = " << (bComplete?"Yes":"No") << std::endl;
+    m_sLogFile.flush();
     #endif
 
     if(!m_bMoving) {
@@ -759,11 +650,8 @@ int CIFW::isHomingComplete(bool &bComplete)
         return PLUGIN_OK;   // still moving to selected slot
     else if(nErr) {
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [CIFW::isHomingComplete] Error Getting response from readResponse : %d\n", timestamp, nErr);
-        fflush(Logfile);
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [isHomingComplete] Error Getting response from readResponse : " << nErr << std::endl;
+        m_sLogFile.flush();
 #endif
         return nErr;
     }
@@ -774,14 +662,11 @@ int CIFW::isHomingComplete(bool &bComplete)
     }
 
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::isHomingComplete] nErr =  %d\n", timestamp, nErr);
-    fprintf(Logfile, "[%s] [CIFW::isHomingComplete] szResp =  %s\n", timestamp, szResp);
-    fprintf(Logfile, "[%s] [CIFW::isHomingComplete] m_bMoving = %s\n", timestamp, m_bMoving?"Yes":"No");
-    fprintf(Logfile, "[%s] [CIFW::isHomingComplete] bComplete = %s\n", timestamp, bComplete?"Yes":"No");
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [isHomingComplete] nErr        = " << nErr << std::endl;
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [isHomingComplete] szResp      = " << szResp << std::endl;
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [isHomingComplete] m_bMoving   = " << (m_bMoving?"Yes":"No") << std::endl;
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [isHomingComplete] bComplete   = " << (bComplete?"Yes":"No") << std::endl;
+    m_sLogFile.flush();
 #endif
 
     return nErr;
@@ -801,28 +686,21 @@ int CIFW::getCurrentSlot(int &nSlot)
     int nErr = PLUGIN_OK;
     char szResp[SERIAL_BUFFER_SIZE];
 
+#if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [getCurrentSlot] Called." << std::endl;
+    m_sLogFile.flush();
+#endif
 
     if(m_bMoving) {
         nSlot = m_nCurentFilterSlot;
         return nErr;
     }
 
-#if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::getCurrentSlot] Called\n", timestamp);
-    fflush(Logfile);
-#endif
-
     nErr = filterWheelCommand("WFILTR\r\n", strlen("WFILTR\r\n"), szResp, SERIAL_BUFFER_SIZE);
     if(nErr) {
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-        ltime = time(NULL);
-        timestamp = asctime(localtime(&ltime));
-        timestamp[strlen(timestamp) - 1] = 0;
-        fprintf(Logfile, "[%s] [CIFW::getCurrentSlot] Error Getting response from filterWheelCommand : %d\n", timestamp, nErr);
-        fflush(Logfile);
+        m_sLogFile << "["<<getTimeStamp()<<"]"<< " [getCurrentSlot] Error Getting response from filterWheelCommand : " << nErr << std::endl;
+        m_sLogFile.flush();
 #endif
         return nErr;
     }
@@ -831,11 +709,8 @@ int CIFW::getCurrentSlot(int &nSlot)
     m_nCurentFilterSlot = nSlot;
 
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::getCurrentSlot] m_nCurentFilterSlot = %d\n", timestamp, m_nCurentFilterSlot);
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [getCurrentSlot] m_nCurentFilterSlot  = " << m_nCurentFilterSlot << std::endl;
+    m_sLogFile.flush();
 #endif
 
     
@@ -846,6 +721,11 @@ int CIFW::getFilterName(const int nIndex, std::string &szName)
 {
     int nErr = PLUGIN_OK;
     
+#if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [getFilterName] Called." << std::endl;
+    m_sLogFile.flush();
+#endif
+
     if(!m_bFilterNameLoaded)
         szName = "Filter " + std::to_string(nIndex);
     else
@@ -857,16 +737,14 @@ int CIFW::getFilterName(const int nIndex, std::string &szName)
 int CIFW::setFilterName(const int nIndex, std::string szName)
 {
     int nErr = PLUGIN_OK;
+
     if(szName.size() <8)
         szName.append(8-szName.size(),' '); // fill to the end with spaces
     strncpy(m_filterNames[nIndex], szName.c_str(),8);
 
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::setFilterName] set filter %d name to '%s'\n", timestamp, nIndex, m_filterNames[nIndex]);
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [setFilterName] set filter " << nIndex << " name to '" << m_filterNames[nIndex] << "'" << std::endl;
+    m_sLogFile.flush();
 #endif
     
     return nErr;
@@ -876,22 +754,16 @@ void CIFW::setHomeOnConnect(const bool bEnable)
 {
     m_bHomeOnConnect = bEnable;
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::setHomeOnConnect] m_bHomeOnConnect = %s\n", timestamp,m_bHomeOnConnect?"True":"False");
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [setHomeOnConnect] m_bHomeOnConnect   = " << (m_bHomeOnConnect?"True":"False") << std::endl;
+    m_sLogFile.flush();
 #endif
 }
 
 bool CIFW::getHomeOnConnect()
 {
 #if defined PLUGIN_DEBUG && PLUGIN_DEBUG >= 2
-    ltime = time(NULL);
-    timestamp = asctime(localtime(&ltime));
-    timestamp[strlen(timestamp) - 1] = 0;
-    fprintf(Logfile, "[%s] [CIFW::getHomeOnConnect] m_bHomeOnConnect = %s\n", timestamp,m_bHomeOnConnect?"True":"False");
-    fflush(Logfile);
+    m_sLogFile << "["<<getTimeStamp()<<"]"<< " [getHomeOnConnect] m_bHomeOnConnect   = " << (m_bHomeOnConnect?"True":"False") << std::endl;
+    m_sLogFile.flush();
 #endif
 
     return m_bHomeOnConnect;
@@ -928,3 +800,16 @@ void CIFW::hexdump(const unsigned char* pszInputBuffer, unsigned char* pszOutput
         pszBuf+=3;
     }
 }
+
+#ifdef PLUGIN_DEBUG
+const std::string CIFW::getTimeStamp()
+{
+    time_t     now = time(0);
+    struct tm  tstruct;
+    char       buf[80];
+    tstruct = *localtime(&now);
+    std::strftime(buf, sizeof(buf), "%Y-%m-%d.%X", &tstruct);
+
+    return buf;
+}
+#endif

@@ -19,15 +19,19 @@
 #endif
 
 #include <string>
-
+#include <sstream>
+#include <iostream>
+#include <iomanip>
+#include <fstream>
+#include <thread>
 
 #include "../../licensedinterfaces/sberrorx.h"
 #include "../../licensedinterfaces/serxinterface.h"
 #include "../../licensedinterfaces/sleeperinterface.h"
 
-// #define PLUGIN_DEBUG 3
+#define PLUGIN_DEBUG 3
 
-#define DRIVER_VERSION      1.0
+#define PLUGIN_VERSION      1.1
 
 #define SERIAL_BUFFER_SIZE 256
 #define MAX_TIMEOUT 1000            // in miliseconds
@@ -48,7 +52,6 @@ public:
     bool            IsConnected(void) { return m_bIsConnected; };
 
     void            SetSerxPointer(SerXInterface *p) { m_pSerx = p; };
-    void            setSleeper(SleeperInterface *pSleeper) { m_pSleeper = pSleeper; };
 
     // filter wheel communication
     int             filterWheelCommand(const char *szCmd, int nbByteToWrite, char *szResult, int nResultMaxLen, int nTimeout=MAX_TIMEOUT);
@@ -79,7 +82,6 @@ protected:
     int             initComs(void);
 
     SerXInterface   *m_pSerx;
-    SleeperInterface    *m_pSleeper;
     bool            m_bIsConnected;
     char            m_szFirmwareVersion[SERIAL_BUFFER_SIZE];
 
@@ -103,11 +105,9 @@ protected:
     void            hexdump(const unsigned char* pszInputBuffer, unsigned char* pszOutputBuffer, unsigned int nInputBufferSize, unsigned int nOutpuBufferSize);
     
 #ifdef PLUGIN_DEBUG
+    const std::string getTimeStamp();
+    std::ofstream m_sLogFile;
     std::string m_sLogfilePath;
-    // timestamp for logs
-    char *timestamp;
-    time_t ltime;
-    FILE *Logfile;      // LogFile
 #endif
 
 };

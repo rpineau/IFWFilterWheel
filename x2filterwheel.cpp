@@ -22,7 +22,6 @@ X2FilterWheel::X2FilterWheel(const char* pszDriverSelection,
 
     m_bLinked = false;
     m_IFW.SetSerxPointer(pSerX);
-    m_IFW.setSleeper(pSleeper);
     if (m_pIniUtil) {
        m_IFW.setHomeOnConnect(m_pIniUtil->readInt(PARENT_KEY, CHILD_KEY_AUTOHOME, 0) == 0?false:true );
     }
@@ -107,6 +106,7 @@ int X2FilterWheel::execModalSettingsDialog()
             dx->setEnabled("label_5",true);
             m_IFW.getFilterName(4, sTmp);
             dx->setText("lineEdit_5", sTmp.c_str());
+
             if(nbFilters>5) {
                 dx->setEnabled("label_6",true);
                 m_IFW.getFilterName(5, sTmp);
@@ -262,15 +262,16 @@ void X2FilterWheel::uiEvent(X2GUIExchangeInterface* uiex, const char* pszEvent)
         
         uiex->propertyString("lineEdit_5", "text", szTmp, 9);
         m_IFW.setFilterName(4, std::string(szTmp));
+
         if(nbFilters>5) {
             uiex->propertyString("lineEdit_6", "text", szTmp, 9);
             m_IFW.setFilterName(5, std::string(szTmp));
             
             uiex->propertyString("lineEdit_7", "text", szTmp, 9);
-            m_IFW.setFilterName(0, std::string(szTmp));
+            m_IFW.setFilterName(6, std::string(szTmp));
 
             uiex->propertyString("lineEdit_8", "text", szTmp, 9);
-            m_IFW.setFilterName(0, std::string(szTmp));
+            m_IFW.setFilterName(7, std::string(szTmp));
         }
         m_IFW.saveFilterNameToWheel();
     }
@@ -330,7 +331,7 @@ void	X2FilterWheel::driverInfoDetailedInfo(BasicStringInterface& str) const
 
 double	X2FilterWheel::driverInfoVersion(void) const
 {
-	return 1.0;
+	return PLUGIN_VERSION;
 }
 
 void X2FilterWheel::deviceInfoNameShort(BasicStringInterface& str) const
