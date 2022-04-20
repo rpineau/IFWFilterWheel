@@ -118,41 +118,50 @@ int X2FilterWheel::execModalSettingsDialog()
         m_IFW.getFilterCount(nbFilters);
         if(nbFilters) {
             dx->setEnabled("label",true);
+            dx->setEnabled("lineEdit",true);
             m_IFW.getFilterName(0, sTmp);
             dx->setText("lineEdit", sTmp.c_str());
             
             dx->setEnabled("label_2",true);
+            dx->setEnabled("lineEdit_2",true);
             m_IFW.getFilterName(1, sTmp);
             dx->setText("lineEdit_2", sTmp.c_str());
             
             dx->setEnabled("label_3",true);
+            dx->setEnabled("lineEdit_3",true);
             m_IFW.getFilterName(2, sTmp);
             dx->setText("lineEdit_3", sTmp.c_str());
             
             dx->setEnabled("label_4",true);
+            dx->setEnabled("lineEdit_4",true);
             m_IFW.getFilterName(3, sTmp);
             dx->setText("lineEdit_4", sTmp.c_str());
             
             dx->setEnabled("label_5",true);
+            dx->setEnabled("lineEdit_5",true);
             m_IFW.getFilterName(4, sTmp);
             dx->setText("lineEdit_5", sTmp.c_str());
 
             if(nbFilters>5) {
                 dx->setEnabled("label_6",true);
+                dx->setEnabled("lineEdit_6",true);
                 m_IFW.getFilterName(5, sTmp);
                 dx->setText("lineEdit_6", sTmp.c_str());
 
                 if(nbFilters>6) {
                     dx->setEnabled("label_7",true);
+                    dx->setEnabled("lineEdit_7",true);
                     m_IFW.getFilterName(6, sTmp);
                     dx->setText("lineEdit_7", sTmp.c_str());
 
                     dx->setEnabled("label_8",true);
+                    dx->setEnabled("lineEdit_8",true);
                     m_IFW.getFilterName(7, sTmp);
                     dx->setText("lineEdit_8", sTmp.c_str());
 
                     if(nbFilters>8) {
                         dx->setEnabled("label_9",true);
+                        dx->setEnabled("lineEdit_9",true);
                         m_IFW.getFilterName(8, sTmp);
                         dx->setText("lineEdit_9", sTmp.c_str());
                     }
