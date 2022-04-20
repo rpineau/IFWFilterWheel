@@ -81,6 +81,36 @@ int X2FilterWheel::execModalSettingsDialog()
 
     X2MutexLocker ml(GetMutex());
     //Intialize the user interface
+    dx->setEnabled("pushButton", false);
+    dx->setEnabled("pushButton_2", false);
+
+    dx->setEnabled("label",false);
+    dx->setEnabled("lineEdit",false);
+
+    dx->setEnabled("label_2",false);
+    dx->setEnabled("lineEdit_2",false);
+
+    dx->setEnabled("label_3",false);
+    dx->setEnabled("lineEdit_3",false);
+
+    dx->setEnabled("label_4",false);
+    dx->setEnabled("lineEdit_4",false);
+
+    dx->setEnabled("label_5",false);
+    dx->setEnabled("lineEdit_5",false);
+
+    dx->setEnabled("label_6",false);
+    dx->setEnabled("lineEdit_6",false);
+
+    dx->setEnabled("label_7",false);
+    dx->setEnabled("lineEdit_7",false);
+
+    dx->setEnabled("label_8",false);
+    dx->setEnabled("lineEdit_8",false);
+
+    dx->setEnabled("label_9",false);
+    dx->setEnabled("lineEdit_9",false);
+
     if(m_bLinked) {
         dx->setEnabled("pushButton", true);
         dx->setEnabled("pushButton_2", true);
@@ -112,67 +142,25 @@ int X2FilterWheel::execModalSettingsDialog()
                 m_IFW.getFilterName(5, sTmp);
                 dx->setText("lineEdit_6", sTmp.c_str());
 
-                dx->setEnabled("label_7",true);
-                m_IFW.getFilterName(6, sTmp);
-                dx->setText("lineEdit_7", sTmp.c_str());
+                if(nbFilters>6) {
+                    dx->setEnabled("label_7",true);
+                    m_IFW.getFilterName(6, sTmp);
+                    dx->setText("lineEdit_7", sTmp.c_str());
 
-                dx->setEnabled("label_8",true);
-                m_IFW.getFilterName(7, sTmp);
-                dx->setText("lineEdit_8", sTmp.c_str());
+                    dx->setEnabled("label_8",true);
+                    m_IFW.getFilterName(7, sTmp);
+                    dx->setText("lineEdit_8", sTmp.c_str());
 
-                dx->setEnabled("label_9",true);
-                m_IFW.getFilterName(8, sTmp);
-                dx->setText("lineEdit_9", sTmp.c_str());
-            }
-            else {
-                dx->setEnabled("label_5",false);
-                dx->setEnabled("lineEdit_5",false);
-
-                dx->setEnabled("label_6",false);
-                dx->setEnabled("lineEdit_6",false);
-
-                dx->setEnabled("label_7",false);
-                dx->setEnabled("lineEdit_7",false);
-
-                dx->setEnabled("label_8",false);
-                dx->setEnabled("lineEdit_8",false);
-
-                dx->setEnabled("label_9",false);
-                dx->setEnabled("lineEdit_9",false);
+                    if(nbFilters>8) {
+                        dx->setEnabled("label_9",true);
+                        m_IFW.getFilterName(8, sTmp);
+                        dx->setText("lineEdit_9", sTmp.c_str());
+                    }
+                }
+                
             }
         }
      }
-    else {
-        dx->setEnabled("pushButton", false);
-        dx->setEnabled("pushButton_2", false);
-
-        dx->setEnabled("label",false);
-        dx->setEnabled("lineEdit",false);
-
-        dx->setEnabled("label_2",false);
-        dx->setEnabled("lineEdit_2",false);
-
-        dx->setEnabled("label_3",false);
-        dx->setEnabled("lineEdit_3",false);
-
-        dx->setEnabled("label_4",false);
-        dx->setEnabled("lineEdit_4",false);
-
-        dx->setEnabled("label_5",false);
-        dx->setEnabled("lineEdit_5",false);
-
-        dx->setEnabled("label_6",false);
-        dx->setEnabled("lineEdit_6",false);
-
-        dx->setEnabled("label_7",false);
-        dx->setEnabled("lineEdit_7",false);
-
-        dx->setEnabled("label_8",false);
-        dx->setEnabled("lineEdit_8",false);
-
-        dx->setEnabled("label_9",false);
-        dx->setEnabled("lineEdit_9",false);
-   }
 
     bHomeOnConnect = m_IFW.getHomeOnConnect();
     dx->setChecked("checkBox", bHomeOnConnect?1:0);
@@ -266,12 +254,17 @@ void X2FilterWheel::uiEvent(X2GUIExchangeInterface* uiex, const char* pszEvent)
         if(nbFilters>5) {
             uiex->propertyString("lineEdit_6", "text", szTmp, 9);
             m_IFW.setFilterName(5, std::string(szTmp));
-            
-            uiex->propertyString("lineEdit_7", "text", szTmp, 9);
-            m_IFW.setFilterName(6, std::string(szTmp));
+            if(nbFilters>6) {
+                uiex->propertyString("lineEdit_7", "text", szTmp, 9);
+                m_IFW.setFilterName(6, std::string(szTmp));
 
-            uiex->propertyString("lineEdit_8", "text", szTmp, 9);
-            m_IFW.setFilterName(7, std::string(szTmp));
+                uiex->propertyString("lineEdit_8", "text", szTmp, 9);
+                m_IFW.setFilterName(7, std::string(szTmp));
+                if(nbFilters>8) {
+                    uiex->propertyString("lineEdit_9", "text", szTmp, 9);
+                    m_IFW.setFilterName(8, std::string(szTmp));
+                }
+            }
         }
         m_IFW.saveFilterNameToWheel();
     }
