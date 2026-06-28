@@ -6,15 +6,15 @@
 //  Copyright © 2020 RTI-Zone. All rights reserved.
 //
 
-#ifndef ifw_h
-#define ifw_h
+#ifndef __IFW_H_
+#define __IFW_H_
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <ctype.h>
 #include <memory.h>
 #include <time.h>
-#ifdef SB_MAC_BUILD
+#ifndef WIN32
 #include <unistd.h>
 #endif
 
@@ -29,16 +29,18 @@
 #include "../../licensedinterfaces/serxinterface.h"
 #include "../../licensedinterfaces/sleeperinterface.h"
 
-// #define PLUGIN_DEBUG 3
+#define PLUGIN_DEBUG 3
 
-#define PLUGIN_VERSION      1.1
+#define PLUGIN_VERSION      1.12
 
 #define SERIAL_BUFFER_SIZE 256
-#define MAX_TIMEOUT 1000            // in miliseconds
-#define MAX_FILTER_CHANGE_TIMEOUT 25 // in seconds
 #define LOG_BUFFER_SIZE 256
 
-enum IFWFilterWheelErrors { PLUGIN_OK=SB_OK, PLUGIN_NOT_CONNECTED, PLUGIN_CANT_CONNECT, PLUGIN_BAD_CMD_RESPONSE, PLUGIN_RESP_TIMEOUT, PLUGIN_COMMAND_FAILED};
+#define MAX_TIMEOUT 5000            	// in miliseconds
+#define MAX_READ_WAIT_TIMEOUT 50 		// in miliseconds
+
+
+enum IFWFilterWheelErrors { PLUGIN_OK=0, PLUGIN_NOT_CONNECTED, PLUGIN_CANT_CONNECT, PLUGIN_BAD_CMD_RESPONSE, PLUGIN_RESP_TIMEOUT, PLUGIN_COMMAND_FAILED};
 enum IFWStatus {IDLE=0, MOVING};
 
 class CIFW
@@ -54,8 +56,9 @@ public:
     void            SetSerxPointer(SerXInterface *p) { m_pSerx = p; };
 
     // filter wheel communication
-    int             filterWheelCommand(const char *szCmd, int nbByteToWrite, char *szResult, int nResultMaxLen, int nTimeout=MAX_TIMEOUT);
-    int             readResponse(char *szRespBuffer, int nBufferLen, int nTimeout=MAX_TIMEOUT);
+	int             deviceCommand(const std::string sCmd, std::string &sResp, bool hasResponse = true, int nTimeout = MAX_TIMEOUT, char cEndOfResponse = '\r');
+	int             readResponse(std::string &sResp, int nTimeout = MAX_TIMEOUT, char cEndOfResponse = '\r');
+	int             readFilters(char *sResp, int respBufferLen, int &nbByteRead, int nTimeout = MAX_TIMEOUT, char cEndOfResponse = '\r');
 
     // Filter Wheel commands
     int             getFirmwareVersion(char *szVersion, int nStrMaxLen);
@@ -92,8 +95,8 @@ protected:
     int             m_nNbSlot;
     bool            m_bMoving;
     char            m_cWheelID;
-    
-    char            m_filterNames[9][9]; // 9 slots max, 8 characters + 0x00
+	std::vector<std::string>	m_sFilterNames;
+
     bool            m_bFilterNameLoaded;
     bool            m_bHomeOnConnect;
     
@@ -111,4 +114,4 @@ protected:
 #endif
 
 };
-#endif /* ifw_h */
+#endif /* __IFW_H_ */
