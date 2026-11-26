@@ -24,6 +24,7 @@
 #include <iomanip>
 #include <fstream>
 #include <thread>
+#include <vector>
 
 #include "../../licensedinterfaces/sberrorx.h"
 #include "../../licensedinterfaces/serxinterface.h"
